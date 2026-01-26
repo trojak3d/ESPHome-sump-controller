@@ -186,7 +186,7 @@ sensor:
 
   - platform: template
     id: pump_on_duration
-    name: "21 - Pump Current On Duration"
+    name: "21 - Pump On Duration"
     unit_of_measurement: s
     update_interval: 1s
     icon: mdi:timer-outline
@@ -199,9 +199,9 @@ sensor:
 
   - platform: template
     id: pump_off_duration
-    name: "22 - Pump Current Off Duration"
+    name: "22 - Pump Off Duration"
     unit_of_measurement: s
-    update_interval: 1s
+    update_interval: 5s
     icon: mdi:timer-outline
     entity_category: diagnostic
     lambda: |-
@@ -211,10 +211,10 @@ sensor:
       return (millis() - id(pump_off_timestamp)) / 1000.0;
 
   - platform: template
-    id: pump_last_on
-    name: "23 - Pump Seconds since change"
+    id: pump_change_duration
+    name: "23 - Pump State Change Interval"
     unit_of_measurement: s
-    update_interval: 1s
+    update_interval: 5s
     icon: mdi:timer-outline
     entity_category: diagnostic
     lambda: |-

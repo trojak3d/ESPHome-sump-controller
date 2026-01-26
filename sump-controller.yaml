@@ -1,0 +1,273 @@
+esphome:
+  name: sump-controller
+  friendly_name: sump-controller
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret sump_key
+
+ota:
+  - platform: esphome
+    password: !secret sump_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Sump-Controller Fallback Hotspot"
+    password: !secret sump_ap_password
+
+captive_portal:
+
+# ============================================================
+#   ESP32-S3-DEV-KIT-N8R8
+# 3.3v -- 10k resistor -- GPIO 5 -- very low probe
+# 3.3v -- 10k resistor -- GPIO 6 -- low probe
+# 3.3v -- 10k resistor -- GPIO 7 -- medium probe
+# 3.3v -- 10k resistor -- GPIO 15 -- high probe
+# GPIO 10 -- switched ground probe (switching controlled by the code)
+# GPIO 40 -- pump relay
+# GPIO 39 -- light relay
+# GPIO 45 -- pump momentary
+# GPIO 47 -- light momentary
+# GND -- relay board GND
+# 3.3v -- VCC on relay boars
+# USB C for power.
+# ============================================================
+
+# ============================================================
+#   GLOBALS
+# ============================================================
+
+# ============================================================
+#   CONFIGURATION
+# ============================================================
+number:
+  - platform: template
+    name: "Threshold"
+    id: threshold
+    icon: mdi:tune
+    entity_category: config
+    optimistic: true
+    min_value: 0.1
+    max_value: 3.3
+    step: 0.01
+    initial_value: 2.5
+    restore_value: true
+
+# ============================================================
+#   SENSORS
+# ============================================================
+sensor:
+# ADC Pins
+  - platform: adc
+    pin: GPIO5
+    id: vlow_adc
+    name: "01 - ADC Very Low"
+    entity_category: diagnostic
+    attenuation: 11db
+    update_interval: never
+
+  - platform: adc
+    pin: GPIO6
+    id: low_adc
+    name: "02 - ADC Low"
+    entity_category: diagnostic
+    attenuation: 11db
+    update_interval: never
+
+  - platform: adc
+    pin: GPIO7
+    id: medium_adc
+    name: "03 - ADC Medium"
+    entity_category: diagnostic
+    attenuation: 11db
+    update_interval: never
+
+  - platform: adc
+    pin: GPIO4
+    id: high_adc
+    name: "04 - ADC High"
+    entity_category: diagnostic
+    attenuation: 11db
+    update_interval: never
+
+binary_sensor:
+  # Diagnostic
+  - platform: template
+    id: vlow_triggered
+    name: "11 - Very Low Triggered"
+    entity_category: diagnostic
+    lambda: |-
+      return id(vlow_adc).state < id(threshold).state;
+
+  - platform: template
+    id: low_triggered
+    name: "12 - Low Triggered"
+    entity_category: diagnostic
+    lambda: |-
+      return id(low_adc).state < id(threshold).state;
+
+  - platform: template
+    id: medium_triggered
+    name: "13 - Medium Triggered"
+    entity_category: diagnostic
+    lambda: |-
+      return id(medium_adc).state < id(threshold).state;
+
+  - platform: template
+    id: high_triggered
+    name: "14 - High Triggered"
+    entity_category: diagnostic
+    lambda: |-
+      return id(high_adc).state < id(threshold).state;
+  
+
+  # Display sensors
+  - platform: template
+    id: fault
+    name: "Fault Alarm"
+    device_class: problem
+    lambda: |-
+      return (id(low_triggered).state && !id(vlow_triggered).state) ||
+        (id(medium_triggered).state && (!id(low_triggered).state || !id(vlow_triggered).state)) ||
+        (id(high_triggered).state && (!id(medium_triggered).state || !id(low_triggered).state || !id(vlow_triggered).state));
+
+  - platform: template
+    id: dry
+    name: "Dry"
+    lambda: |-
+      return !id(vlow_triggered).state &&
+        !id(low_triggered).state &&
+        !id(medium_triggered).state &&
+        !id(high_triggered).state;
+
+  - platform: template
+    id: vlow_level
+    name: "Very Low Level"
+    lambda: |-
+      return id(vlow_triggered).state &&
+        !id(low_triggered).state &&
+        !id(medium_triggered).state &&
+        !id(high_triggered).state;
+
+  - platform: template
+    id: low_level
+    name: "Low Level"
+    lambda: |-
+      return id(vlow_triggered).state &&
+        id(low_triggered).state &&
+        !id(medium_triggered).state &&
+        !id(high_triggered).state;
+
+  - platform: template
+    id: medium_level
+    name: "Medium Level"
+    lambda: |-
+      return id(vlow_triggered).state &&
+        id(low_triggered).state &&
+        id(medium_triggered).state &&
+        !id(high_triggered).state;
+
+  - platform: template
+    id: high_level
+    name: "High Level"
+    lambda: |-
+      return id(vlow_triggered).state &&
+        id(low_triggered).state &&
+        id(medium_triggered).state &&
+        id(high_triggered).state;
+
+  - platform: template
+    name: "Pump State"
+    lambda: |-
+      return id(pump_relay).state;
+
+# ============================================================
+#   OUTPUTS
+# ============================================================
+output:
+  - platform: gpio
+    pin: GPIO1
+    id: probe_ground
+
+  - platform: gpio
+    pin: GPIO40
+    id: pump_relay_output
+
+  - platform: gpio
+    pin: GPIO39
+    id: light_relay_output
+
+# ============================================================
+#   RELAYS (Switches)
+# ============================================================
+switch:
+  - platform: output
+    id: pump_relay
+    name: "Pump Relay"
+    output: pump_relay_output
+    restore_mode: ALWAYS_OFF   # Pump always starts OFF, logic corrects it immediately
+    internal: true
+
+  - platform: output
+    id: light_relay
+    name: "Crawlspace Light Relay"
+    output: light_relay_output
+    restore_mode: RESTORE_DEFAULT_OFF   # Light returns to previous state
+    
+  - platform: template
+    id: pump_override_mode
+    name: "Pump Override Mode"
+    restore_mode: ALWAYS_OFF   # Override always resets to OFF
+    optimistic: true
+
+# ============================================================
+#   INTERVALS (Probe sampling + Pump logic)
+# ============================================================
+interval:
+  - interval: 100ms
+    then:
+      # Enable ground
+      - output.turn_on: probe_ground
+      - delay: 2ms   # allow voltage to settle
+
+      # Sample all ADCs
+      - component.update: vlow_adc
+      - component.update: low_adc
+      - component.update: medium_adc
+      - component.update: high_adc
+
+      # Disable ground
+      - delay: 1ms
+      - output.turn_off: probe_ground
+      - delay: 1ms
+
+      # Pump logic
+      - lambda: |-
+          if (id(pump_override_mode).state) {
+            id(pump_relay).turn_on();
+            return;
+          }
+
+          if (id(fault).state) {
+            id(pump_relay).turn_off();
+            return;
+          }
+
+          if (id(medium_level).state || id(high_level).state) {
+            id(pump_relay).turn_on();
+          } else if (id(vlow_level).state || id(dry).state) {
+            id(pump_relay).turn_off();
+          }

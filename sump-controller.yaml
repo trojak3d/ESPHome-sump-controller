@@ -66,6 +66,18 @@ globals:
     type: int
     restore_value: no
     initial_value: "0"
+  - id: last_pump_change_timestamp
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: pump_on_timestamp
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: pump_off_timestamp
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
 
 # ============================================================
 #   CONFIGURATION
@@ -131,6 +143,45 @@ sensor:
     entity_category: diagnostic
     attenuation: 12db
     update_interval: never
+
+  - platform: template
+    id: pump_on_duration
+    name: "21 - Pump Current On Duration"
+    unit_of_measurement: s
+    update_interval: 1s
+    icon: mdi:timer-outline
+    entity_category: diagnostic
+    lambda: |-
+      if(id(pump_on_timestamp) == 0){
+        return 0;
+      }
+      return (millis() - id(pump_on_timestamp)) / 1000.0;
+
+  - platform: template
+    id: pump_off_duration
+    name: "22 - Pump Current Off Duration"
+    unit_of_measurement: s
+    update_interval: 1s
+    icon: mdi:timer-outline
+    entity_category: diagnostic
+    lambda: |-
+      if(id(pump_off_timestamp) == 0){
+        return 0;
+      }
+      return (millis() - id(pump_off_timestamp)) / 1000.0;
+
+  - platform: template
+    id: pump_last_on
+    name: "23 - Pump Seconds since change"
+    unit_of_measurement: s
+    update_interval: 1s
+    icon: mdi:timer-outline
+    entity_category: diagnostic
+    lambda: |-
+      if(id(last_pump_change_timestamp) == 0){
+        return 0;
+      }
+      return (millis() - id(last_pump_change_timestamp)) / 1000.0;
 
 binary_sensor:
   # Diagnostic
@@ -276,6 +327,23 @@ script:
           id(low_count)   = (id(low_adc).state   < id(threshold).state) ? id(low_count) +1   : 0;
           id(medium_count)= (id(medium_adc).state< id(threshold).state) ? id(medium_count) +1: 0;
           id(high_count)  = (id(high_adc).state  < id(threshold).state) ? id(high_count) +1  : 0;
+  - id: update_pump_timestamps
+    then:
+      - lambda: |-
+          uint32_t now = millis();
+          bool pump_is_on = id(pump_relay).state;
+
+          if (pump_is_on && id(pump_on_timestamp) == 0) {
+            id(pump_on_timestamp) = now;
+            id(pump_off_timestamp) = 0;
+            id(last_pump_change_timestamp) = now;
+          }
+
+          if (!pump_is_on && id(pump_off_timestamp) == 0) {
+            id(pump_on_timestamp) = 0;
+            id(pump_off_timestamp) = now;
+            id(last_pump_change_timestamp) = now;
+          }
   - id: pump_logic
     then:
       - lambda: |-
@@ -321,8 +389,6 @@ interval:
       - output.turn_off: probe_ground
       - delay: 1ms
 
-      # Update probe counts (debounced state)
       - script.execute: update_probe_counts
-
-      # Execute pump logic
       - script.execute: pump_logic
+      - script.execute: update_pump_timestamps

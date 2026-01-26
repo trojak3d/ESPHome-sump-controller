@@ -76,7 +76,7 @@ sensor:
     id: vlow_adc
     name: "01 - ADC Very Low"
     entity_category: diagnostic
-    attenuation: 11db
+    attenuation: 12db
     update_interval: never
 
   - platform: adc
@@ -84,7 +84,7 @@ sensor:
     id: low_adc
     name: "02 - ADC Low"
     entity_category: diagnostic
-    attenuation: 11db
+    attenuation: 12db
     update_interval: never
 
   - platform: adc
@@ -92,7 +92,7 @@ sensor:
     id: medium_adc
     name: "03 - ADC Medium"
     entity_category: diagnostic
-    attenuation: 11db
+    attenuation: 12db
     update_interval: never
 
   - platform: adc
@@ -100,7 +100,7 @@ sensor:
     id: high_adc
     name: "04 - ADC High"
     entity_category: diagnostic
-    attenuation: 11db
+    attenuation: 12db
     update_interval: never
 
 binary_sensor:

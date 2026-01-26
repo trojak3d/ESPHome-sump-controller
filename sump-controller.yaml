@@ -108,6 +108,30 @@ number:
     restore_value: true
 
   - platform: template
+    name: "Min Pump ON Time"
+    id: min_on_time
+    unit_of_measurement: s
+    entity_category: config
+    optimistic: true
+    min_value: 1
+    max_value: 60
+    step: 1
+    initial_value: 3
+    restore_value: true
+
+  - platform: template
+    name: "Min Pump OFF Time"
+    id: min_off_time
+    unit_of_measurement: s
+    entity_category: config
+    optimistic: true
+    min_value: 1
+    max_value: 300
+    step: 5
+    initial_value: 20
+    restore_value: true
+
+  - platform: template
     name: "Max Pump Runtime"
     id: max_pump_runtime
     icon: mdi:tune
@@ -340,6 +364,7 @@ script:
           id(low_count)   = (id(low_adc).state   < id(threshold).state) ? id(low_count) +1   : 0;
           id(medium_count)= (id(medium_adc).state< id(threshold).state) ? id(medium_count) +1: 0;
           id(high_count)  = (id(high_adc).state  < id(threshold).state) ? id(high_count) +1  : 0;
+
   - id: update_pump_timestamps
     then:
       - lambda: |-
@@ -357,6 +382,7 @@ script:
             id(pump_off_timestamp) = now;
             id(last_pump_change_timestamp) = now;
           }
+
   - id: pump_logic
     then:
       - lambda: |-
@@ -370,16 +396,35 @@ script:
             return;
           }
 
+          uint32_t now = millis();
+          bool pump_is_on = id(pump_relay).state;
+
+          // Calculate elapsed times
+          uint32_t elapsed_on = now - id(pump_on_timestamp);
+          uint32_t elapsed_off = now - id(pump_off_timestamp);
+
+          // Convert seconds to ms
+          uint32_t min_on_ms  = (uint32_t)(id(min_on_time).state * 1000);
+          uint32_t min_off_ms = (uint32_t)(id(min_off_time).state * 1000);
+
           if (id(fault).state) {
-            id(pump_relay).turn_off();
+            if(pump_is_on && elapsed_on > min_on_ms){
+              id(pump_relay).turn_off();
+            }
+
             return;
           }
 
           if (id(medium_level).state || id(high_level).state) {
-            id(pump_relay).turn_on();
+            if(!pump_is_on && elapsed_off > min_off_ms){
+              id(pump_relay).turn_on();
+            }
           } else if (id(vlow_level).state || id(dry).state) {
-            id(pump_relay).turn_off();
+            if(pump_is_on && elapsed_on > min_on_ms){
+              id(pump_relay).turn_off();
+            }
           }
+
   - id: pump_overrun_protection
     then:
       - lambda: |-
@@ -418,5 +463,6 @@ interval:
       - delay: 1ms
 
       - script.execute: update_probe_counts
+      - script.execute: pump_overrun_protection
       - script.execute: pump_logic
       - script.execute: update_pump_timestamps

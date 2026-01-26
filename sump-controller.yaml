@@ -49,6 +49,23 @@ captive_portal:
 # ============================================================
 #   GLOBALS
 # ============================================================
+globals:
+  - id: vlow_count
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: low_count
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: medium_count
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: high_count
+    type: int
+    restore_value: no
+    initial_value: "0"
 
 # ============================================================
 #   CONFIGURATION
@@ -64,6 +81,18 @@ number:
     max_value: 3.3
     step: 0.01
     initial_value: 2.5
+    restore_value: true
+    
+  - platform: template
+    name: "Samples"
+    id: samples
+    icon: mdi:tune
+    entity_category: config
+    optimistic: true
+    min_value: 1
+    max_value: 10
+    step: 1
+    initial_value: 4
     restore_value: true
 
 # ============================================================
@@ -110,28 +139,28 @@ binary_sensor:
     name: "11 - Very Low Triggered"
     entity_category: diagnostic
     lambda: |-
-      return id(vlow_adc).state < id(threshold).state;
+      return id(vlow_count) >= id(samples).state;
 
   - platform: template
     id: low_triggered
     name: "12 - Low Triggered"
     entity_category: diagnostic
     lambda: |-
-      return id(low_adc).state < id(threshold).state;
+      return id(low_count) >= id(samples).state;
 
   - platform: template
     id: medium_triggered
     name: "13 - Medium Triggered"
     entity_category: diagnostic
     lambda: |-
-      return id(medium_adc).state < id(threshold).state;
+      return id(medium_count) >= id(samples).state;
 
   - platform: template
     id: high_triggered
     name: "14 - High Triggered"
     entity_category: diagnostic
     lambda: |-
-      return id(high_adc).state < id(threshold).state;
+      return id(high_count) >= id(samples).state;
   
 
   # Display sensors
@@ -256,6 +285,34 @@ interval:
 
       # Pump logic
       - lambda: |-
+          // Very Low
+          if (id(vlow_adc).state < id(threshold).state) {
+            id(vlow_count)++;
+          } else {
+            id(vlow_count) = 0;
+          }
+
+          // Low
+          if (id(low_adc).state < id(threshold).state) {
+            id(low_count)++;
+          } else {
+            id(low_count) = 0;
+          }
+
+          // Medium
+          if (id(medium_adc).state < id(threshold).state) {
+            id(medium_count)++;
+          } else {
+            id(medium_count) = 0;
+          }
+
+          // High
+          if (id(high_adc).state < id(threshold).state) {
+            id(high_count)++;
+          } else {
+            id(high_count) = 0;
+          }
+
           if (id(pump_override_mode).state) {
             id(pump_relay).turn_on();
             return;

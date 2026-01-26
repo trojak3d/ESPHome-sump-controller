@@ -107,6 +107,19 @@ number:
     initial_value: 4
     restore_value: true
 
+  - platform: template
+    name: "Max Pump Runtime"
+    id: max_pump_runtime
+    icon: mdi:tune
+    unit_of_measurement: s
+    entity_category: config
+    optimistic: true
+    min_value: 5
+    max_value: 600
+    step: 5
+    initial_value: 20
+    restore_value: true
+
 # ============================================================
 #   SENSORS
 # ============================================================
@@ -366,6 +379,21 @@ script:
             id(pump_relay).turn_on();
           } else if (id(vlow_level).state || id(dry).state) {
             id(pump_relay).turn_off();
+          }
+  - id: pump_overrun_protection
+    then:
+      - lambda: |-
+          if (id(pump_override_mode).state) {
+            // Ignore on manual override.
+            return;
+          }
+
+          uint32_t now = millis();
+          bool pump_is_on = id(pump_relay).state;
+
+          if (pump_is_on && (now - id(pump_on_timestamp)) >= (id(max_pump_runtime).state * 1000)) {
+            id(pump_relay).turn_off();
+            id(pump_killswitch).turn_on();
           }
 
 # ============================================================

@@ -262,6 +262,12 @@ switch:
     restore_mode: ALWAYS_OFF   # Override always resets to OFF
     optimistic: true
 
+  - platform: template
+    id: pump_killswitch
+    name: "Pump Killswitch"
+    restore_mode: RESTORE_DEFAULT_OFF   # Killswitch returns to previous state
+    optimistic: true
+
 script:
   - id: update_probe_counts
     then:
@@ -275,6 +281,11 @@ script:
       - lambda: |-
           if (id(pump_override_mode).state) {
             id(pump_relay).turn_on();
+            return;
+          }
+
+          if(id(pump_killswitch).state){
+            id(pump_relay).turn_off();
             return;
           }
 

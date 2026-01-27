@@ -1,0 +1,57 @@
+# =========================
+# ESPHome secrets
+# =========================
+secrets.yaml
+secrets.yml
+**/secrets.yaml
+**/secrets.yml
+
+# Optional: local overrides
+*.local.yaml
+*.local.yml
+
+# =========================
+# ESPHome build artifacts
+# =========================
+.esphome/
+.esphome/*
+.esphome/**
+
+# ESPHome binary firmware
+*.bin
+*.elf
+*.map
+*.dfu
+
+# PlatformIO / ESP-IDF leftovers (just in case)
+.pioenvs/
+.piolibdeps/
+.platformio/
+
+# =========================
+# Logs & crash dumps
+# =========================
+*.log
+*.core
+*.dump
+
+# =========================
+# OS / editor noise
+# =========================
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iml
+
+# =========================
+# Temporary / backup files
+# =========================
+*~
+*.bak
+*.tmp

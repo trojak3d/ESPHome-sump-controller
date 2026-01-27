@@ -1,0 +1,16 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"esphome.dashboardUri": "http://homeassistant.local:6052",
+		"esphome.validator": "dashboard"
+	},
+	"extensions": {
+		"recommendations": [
+			"esphome.esphome-vscode"
+		]
+	}
+}

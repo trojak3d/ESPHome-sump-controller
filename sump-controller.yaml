@@ -363,10 +363,29 @@ script:
   - id: update_probe_counts
     then:
       - lambda: |-
-          id(vlow_count)  = (id(vlow_adc).state  < id(threshold).state) ? id(vlow_count) +1  : 0;
-          id(low_count)   = (id(low_adc).state   < id(threshold).state) ? id(low_count) +1   : 0;
-          id(medium_count)= (id(medium_adc).state< id(threshold).state) ? id(medium_count) +1: 0;
-          id(high_count)  = (id(high_adc).state  < id(threshold).state) ? id(high_count) +1  : 0;
+          if (id(vlow_adc).state  < id(threshold).state) {
+            id(vlow_count) = min(id(vlow_count) + 1, (int)id(samples).state);
+          } else {
+            id(vlow_count) = 0;
+          }
+
+          if (id(low_adc).state  < id(threshold).state) {
+            id(low_count) = min(id(low_count) + 1, (int)id(samples).state);
+          } else {
+            id(low_count) = 0;
+          }
+
+          if (id(medium_adc).state  < id(threshold).state) {
+            id(medium_count) = min(id(medium_count) + 1, (int)id(samples).state);
+          } else {
+            id(medium_count) = 0;
+          }
+
+          if (id(high_adc).state  < id(threshold).state) {
+            id(high_count) = min(id(high_count) + 1, (int)id(samples).state);
+          } else {
+            id(high_count) = 0;
+          }
 
   - id: update_pump_timestamps
     then:

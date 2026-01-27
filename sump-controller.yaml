@@ -317,8 +317,11 @@ binary_sensor:
 # ============================================================
 output:
   - platform: gpio
-    pin: GPIO1
     id: probe_ground
+    pin:
+      number: GPIO10
+      mode: OUTPUT_OPEN_DRAIN
+      inverted: true
 
   - platform: gpio
     pin: GPIO40

@@ -38,15 +38,13 @@ captive_portal:
 # 3.3v -- 10k resistor -- GPIO 5 -- very low probe
 # 3.3v -- 10k resistor -- GPIO 6 -- low probe
 # 3.3v -- 10k resistor -- GPIO 7 -- medium probe
-# 3.3v -- 10k resistor -- GPIO 15 -- high probe
+# 3.3v -- 10k resistor -- GPIO 4 -- high probe
 # GPIO 10 -- switched ground probe (switching controlled by the code)
 # GPIO 40 -- pump relay
 # GPIO 39 -- light relay
-# GPIO 45 -- pump momentary
-# GPIO 47 -- light momentary
 # GND -- relay board GND
-# 3.3v -- VCC on relay boars
-# USB C for power.
+# 5v -- VCC on relay boars
+# USB C for power / alternatively power via 5v lane
 # ============================================================
 
 # ============================================================

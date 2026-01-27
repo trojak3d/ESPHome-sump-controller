@@ -403,8 +403,8 @@ script:
           bool pump_is_on = id(pump_relay).state;
 
           // Calculate elapsed times
-          uint32_t elapsed_on = now - id(pump_on_timestamp);
-          uint32_t elapsed_off = now - id(pump_off_timestamp);
+          uint32_t elapsed_on  = pump_is_on ? now - id(pump_on_timestamp) : 0;
+          uint32_t elapsed_off = !pump_is_on ? now - id(pump_off_timestamp) : 0;
 
           // Convert seconds to ms
           uint32_t min_on_ms  = (uint32_t)(id(min_on_time).state * 1000);

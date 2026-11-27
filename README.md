@@ -1,254 +1,97 @@
-# ESPHome Sump Controller (ESP32‑S3) — **WIP**
+# ESPHome Sump Controller (ESP8266)
 
-> ⚠️ **Work in Progress**
->
-> This project is actively evolving. Hardware, probe geometry, thresholds, and firmware logic may change.  
-> If you build from this repo, **test thoroughly** and treat this as a DIY controller, not a certified safety device.
+> [!IMPORTANT]
+> **Work in progress:** Verify the wiring and pump behavior with the pump disconnected before putting the controller into service.
 
-A high‑reliability sump pump controller built with **ESPHome** for an **ESP32‑S3**. It monitors multiple conductive level probes and controls a pump relay (and an optional crawlspace light relay) with safety protections, diagnostics, and Home Assistant integration.
+> [!NOTE]
+> V3 is currently WIP - This will feature ESP32-S3 WROOM Module and a complete PCB Design (However, may be a while!)
 
----
+> [!WARNING]
+> This DIY controller, designed as a means to explore electronics and ESP Home. This is not a certified safety device and should not be the only protection against flooding.
 
-## Disclaimer
+This ESPHome configuration targets a NodeMCU v2 ESP8266. It reads an analog fuel sender for a continuous level estimate and monitors a two-level float switch. The fuel sender percentage currently drives automatic pump control; see [Current configuration notes](#current-configuration-notes) for important details about how the float switches and safety controls behave in the YAML.
 
-This project is provided for educational and personal use. The author is not responsible for flooding, damage, injury, or any other issues caused by hardware failure, wiring mistakes, misconfiguration, or incorrect use.
+## Hardware and wiring
 
-**Do not rely on this as your only safety mechanism.** Always use secondary protections such as:
-- a mechanical float switch / backup pump
-- a high‑water alarm
-- a leak sensor outside the pit
+| Function | ESP8266 pin | Configuration |
+|---|---:|---|
+| Fuel sender signal | A0 | ADC input; `Sender Raw Voltage` |
+| Low float status | GPIO12 (D6) | Digital input; `Float Low` |
+| High float status | GPIO13 (D7) | Digital input; `Float High` |
+| Pump control | GPIO14 (D5) | Output to external control/relay circuit; internal ESPHome switch |
+| I2C SDA | GPIO4 | SHT4x and BMP280 |
+| I2C SCL | GPIO5 | SHT4x and BMP280 |
 
----
+![Sump controller wiring diagram](image.png)
 
-## Features
+The diagram shows the external float/relay logic and sender divider. GPIO12 and GPIO13 read the circuit's low/high status signals; the float switches are not wired directly to those pins. GPIO14 controls the external circuit. Use an analog signal-conditioning circuit compatible with your board's ADC input range, and verify the sender voltage before connecting it. The YAML does not configure internal pull-up or pull-down resistors for the status inputs, so ensure the external circuit gives them defined states.
 
-### Water level detection (5 states)
-Derived from **4 conductive probes**:
+The I2C sensors configured are an SHT4x (humidity and temperature) and a BMP280 at address `0x76` (pressure). They are optional to the sender/float/pump functions, but the YAML expects them on the I2C bus.
 
-- **Dry** (no probes triggered)
-- **Very Low**
-- **Low**
-- **Medium**
-- **High**
+![alt text](image.png)
 
-Noise mitigation:
-- **consecutive-sample confirmation** (configurable) to reduce false triggers from splashes and electrical noise
+## Level measurement and pump control
 
-### Pump control logic (with hysteresis)
-- **Pump turns ON** when water reaches **Medium** or **High**
-- **Pump turns OFF** when water drops to **Very Low** or **Dry**
-- **Low** acts as a hysteresis band (pump generally holds state)
+`Sender Raw Voltage` is sampled every 100 ms. The `Level` sensor converts it to a percentage using the configurable `Sender Min Voltage` and `Sender Max Voltage` endpoints, then clamps the result to 0–100%. The default endpoints are 0.05 V and 1.52 V. Calibrate these to the sender at the empty and full levels, and keep the maximum endpoint greater than the minimum.
 
-Anti short-cycling:
-- configurable **Min Pump ON Time**
-- configurable **Min Pump OFF Time**
+Automatic pump control checks the percentage every 100 ms:
 
-### Safety & protection
-- **Fault detection** if probe sequence is inconsistent (e.g., Medium reads wet while Low reads dry)
-- **Max Pump Runtime** protection (overrun → pump OFF + killswitch latches)
-- **Watchdog protection** enabled via ESP-IDF task WDT options
-- Pump relay defaults **OFF on boot** (logic corrects state immediately after)
+- Turns the pump on at or above `Pump On %` (default 60%).
+- Turns the pump off at or below `Pump Off %` (default 20%).
+- Holds the current state between the two thresholds.
+- Applies `Pump Min ON Time` (default 3 seconds) and `Pump Min OFF Time` (default 20 seconds) to reduce short cycling.
+- Turns the pump off and sets the killswitch if `Pump Max Runtime` is exceeded (default 60 minutes), except while override mode is active.
 
-### Home Assistant integration
-Exposes:
-- level states (Dry → High) and `Fault Alarm`
-- pump state and timing diagnostics
-- tunable parameters in HA:
-  - Threshold (ADC trigger)
-  - Samples
-  - Min Pump ON/OFF Time
-  - Max Pump Runtime
-- manual controls:
-  - pump override mode
-  - pump killswitch
-  - crawlspace light relay
+`Pump Override Mode` forces the pump on. `Pump Killswitch` requests it off; however, see the precedence warning below before relying on it as a safety cutoff.
 
----
+## Home Assistant entities
 
-## How it works (high-level)
+### Configuration numbers
 
-### Switched ground probe sampling
-To reduce ghost readings and limit continuous current through the probes, the firmware uses a **switched ground** approach:
+- `Pump On %` and `Pump Off %`
+- `Pump Min ON Time` and `Pump Min OFF Time` (seconds)
+- `Pump Max Runtime` (minutes)
+- `Sender Min Voltage` and `Sender Max Voltage` (volts)
 
-1. Enable probe common reference (switched ground)
-2. Wait briefly for voltages to settle
-3. Sample all ADC channels
-4. Disable switched ground again
+### Sensors
 
-Sampling occurs every **100ms**.
+- `Level` (calculated sender percentage)
+- `Sender Raw Voltage`
+- `Float Low` and `Float High` binary sensors
+- `Pump State` and `Fault Alarm` binary sensors
+- `Humidity`, `Temperature`, and `Pressure` (I2C sensors)
 
-### Consecutive-sample counters
-Each probe maintains a counter that increments only if its ADC reading stays below the configured threshold for `Samples` consecutive reads. This avoids triggering from splashes or transient noise.
+### Switches
 
-### Fault detection
-A fault is raised if probe activation is non-monotonic (e.g. a higher level reads wet while any lower level reads dry). Faults are intended to highlight wiring issues, corrosion, broken probes, or unexpected conduction paths.
+- `Pump Override Mode`
+- `Pump Killswitch`
 
-> Note: Conductive probe systems can show coupling effects where readings shift as more probes become submerged. This is expected and handled with consecutive sampling, conservative thresholds, and fault detection.
-
----
-
-## Hardware
-
-### Controller
-- **ESP32‑S3‑DevKitC‑1** (ESPHome, `esp-idf`)
-
-### Probes (current WIP setup)
-- Conductive probes made from copper rods:
-  - one common reference electrode (probe “ground”) spanning the water column
-  - four sense probes at increasing heights, insulated except ~5mm exposed at the tip
-
-Each sense probe uses:
-- **3.3V → 10k resistor → ADC GPIO → probe tip**
-
-> ⚠️ This repo currently assumes **10k pull-ups**. Resistor values and probe geometry may be tuned later for better separation and stability across water conductivity changes.
-
-### Relays
-- Pump relay output
-- Crawlspace light relay output
-
----
-
-## Wiring / Pinout
-
-### ADC probe inputs
-- 3.3v → 10k resistor → **GPIO5**  → Very Low probe ADC
-- 3.3v → 10k resistor → **GPIO6**  → Low probe ADC
-- 3.3v → 10k resistor → **GPIO7**  → Medium probe ADC
-- 3.3v → 10k resistor → **GPIO4**  → High probe ADC
-
-### Switched probe reference (common)
-- **GPIO10** → switched reference (configured as open-drain)
-
-Current ESPHome output configuration:
-
-```yaml
-output:
-  - platform: gpio
-    id: probe_ground
-    pin:
-      number: GPIO10
-      mode: OUTPUT_OPEN_DRAIN
-      inverted: true
-```
-
-### Relays
-- **GPIO40** → Pump relay
-- **GPIO39** → Crawlspace light relay
-
-### Power
-- ESP32 powered via USB‑C or 5V rail
-- Relay board VCC from 5V, and **GND shared** with ESP32
-
----
-
-## Home Assistant Entities
-
-### Configuration (Numbers)
-- `Threshold` (V): ADC trigger threshold (conductive wet tends to read lower)
-- `Samples`: consecutive samples required for a probe to be considered triggered
-- `Min Pump ON Time` (s)
-- `Min Pump OFF Time` (s)
-- `Max Pump Runtime` (s)
-
-### Diagnostics (Sensors)
-- Raw ADCs:
-  - `01 - ADC Very Low`
-  - `02 - ADC Low`
-  - `03 - ADC Medium`
-  - `04 - ADC High`
-- Timing:
-  - `21 - Pump On Duration`
-  - `22 - Pump Off Duration`
-  - `23 - Pump State Change Interval`
-
-### State (Binary Sensors)
-- `Dry`
-- `Very Low Level`
-- `Low Level`
-- `Medium Level`
-- `High Level`
-- `Fault Alarm`
-- `Pump State`
-
-### Controls (Switches)
-- `Crawlspace Light Relay`
-- `Pump Override Mode` (forces pump ON)
-- `Pump Killswitch` (forces pump OFF)
-
----
+The GPIO14 pump relay switch is internal and is not exposed as a regular Home Assistant switch.
 
 ## Setup
 
-1. Create `secrets.yaml` with:
+1. Create `secrets.yaml` with the keys used by the configuration:
    - `wifi_ssid`
    - `wifi_password`
-   - `sump_key` (API encryption key)
-   - `sump_ota_password`
-   - `sump_ap_password`
+   - `sump_controller_v2__encryption_key`
+   - `sump_controller_v2__ap_password`
+   - `sump_controller__web_password`
+2. Wire the sender, float switches, relay, and any I2C sensors according to the pin table. Confirm the sender voltage is safe for the board's ADC.
+3. Configure and flash `sump-controller.yaml` using the ESPHome Dashboard or CLI.
+4. In Home Assistant, check the raw sender voltage and both float states. Calibrate the sender endpoints and pump thresholds.
+5. Test the relay and all pump-control behavior with the pump disconnected before operating it.
 
-2. Wire the hardware per the pinout above.
+## Current configuration notes
 
-3. Flash using ESPHome Dashboard or CLI.
+These are behaviors of the current YAML, not assumptions about intended operation:
 
-4. In Home Assistant:
-   - Confirm ADC readings change when probes are submerged
-   - Tune `Threshold` and `Samples` for your water/probe geometry
-   - Verify pump relay logic with the pump disconnected first
+- The float inputs are monitored, but automatic pump control uses the sender percentage thresholds; the floats do not currently start or stop the pump.
+- `Fault Alarm` reports a high float active without the low float, or the pump relay active without the low float. The fault check inside pump logic is commented out, so this alarm does not currently inhibit the pump.
+- `Pump State` is calculated as the relay being on **or both float inputs being active**. It may therefore report on even when the relay itself is off.
+- Override mode is checked before the killswitch. If both are enabled, override mode turns the pump on; max-runtime protection is also bypassed during override. Do not treat the killswitch as an independent hard safety cutoff while override mode can be active.
 
----
-
-## Tuning Guide (practical)
-
-### Step 1 — Establish “dry” baseline
-With probes out of water / pit empty, note each ADC reading.
-
-### Step 2 — Wet each probe deliberately
-Raise water level (or dunk carefully) to trigger probes in order:
-1. Very Low
-2. Low
-3. Medium
-4. High
-
-Observe ADC values and pick a `Threshold` that:
-- is safely above the “wet” readings you expect
-- is safely below the “dry” readings
-- works with `Samples` > 1 to filter noise
-
-### Step 3 — Adjust `Samples`
-- Increase if you see splash/noise false positives
-- Decrease if you miss transitions
-
-> Tip: If your readings shift upward when multiple probes are wet, that’s normal for conductive multi-probe systems. Use conservative thresholds and consecutive sampling.
-
----
-
-## Troubleshooting
-
-### Pump won’t start
-- Check `Fault Alarm` (fault blocks normal pump start)
-- Check `Pump Killswitch` (forces pump OFF)
-- Confirm `Min Pump OFF Time` hasn’t locked out start
-- Verify relay wiring / polarity / relay board logic level
-
-### Fault Alarm triggers unexpectedly
-- Inspect probe order/wiring (higher probes should never trigger without lower probes)
-- Check for corrosion, mineral bridges, or wiring damage
-- Lower `Threshold` slightly and/or increase `Samples`
-
-### ADC readings look “too close” together
-- Conductivity may be high and probes may be coupling through the water
-- Increase `Samples` and tune `Threshold`
-- Consider future hardware improvements (resistor value changes, reference stabilization)
-
----
-
-## Future improvements (planned / ideas)
-- More robust handling of probe coupling under varying conductivity
-- Improved documentation & wiring diagrams
-- Optional additional safety sensors (leak detector / float switch integration)
-- More advanced calibration workflow (not included yet)
-
----
+Review these points against the desired safety behavior before relying on the controller. In particular, if the floats are intended as backup pump controls or a safety interlock, the YAML pump logic needs to be changed and tested accordingly.
 
 ## License
+
 MIT License
